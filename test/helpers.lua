@@ -73,6 +73,22 @@ function H.cursor(row)
   H.settle()
 end
 
+--- Run check() in the mode that `keys` enter from Normal mode ('i', 'v', 'gh', ':'),
+--- then go back to Normal mode. The keys run as typed, so ModeChanged fires; check()
+--- runs from a <Cmd> key, while the mode is still on.
+function H.in_mode(keys, check)
+  local ok, err
+  _G._mdrender_check = function()
+    ok, err = xpcall(check, debug.traceback)
+  end
+  local seq = keys .. '<Cmd>lua _mdrender_check()<CR><C-\\><C-N>'
+  api.nvim_feedkeys(api.nvim_replace_termcodes(seq, true, false, true), 'nx', false)
+  _G._mdrender_check = nil
+  if not ok then
+    error(err or 'check() did not run', 0)
+  end
+end
+
 --- Extmarks of the plugin, as {row = , col = , ...details}, optionally on one row.
 function H.marks(buf, row)
   buf = buf or api.nvim_get_current_buf()
