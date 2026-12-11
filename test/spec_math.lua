@@ -305,14 +305,46 @@ return {
     H.eq('MdRenderMathError', err.virt_text[1][2], 'error colour')
   end },
 
-  { 'the cursor line shows the source', function()
+  { 'the cursor line shows the source in the modes that concealcursor leaves out', function()
     H.open(doc, last)
+    local function display()
+      return H.find(3, function(d) return d.virt_text_win_col ~= nil end)
+    end
     H.cursor(0)
-    H.ok(not H.image(0), 'no image on the cursor line')
-    H.ok(H.find(3, function(d) return d.virt_text_win_col ~= nil end), 'other formulas still drawn')
+    H.ok(H.image(0), 'image on the cursor line in Normal mode')
+    -- Each check runs inside the mode, with no wait: the images go in the same update.
+    for _, keys in ipairs({ 'i', 'R', 'v', 'V', 'gh' }) do
+      H.in_mode(keys, function()
+        H.ok(not H.image(0), 'no image on the cursor line after ' .. keys)
+        H.ok(display(), 'other formulas still drawn after ' .. keys)
+      end)
+      H.ok(H.image(0), 'image back in Normal mode after ' .. keys)
+    end
+    H.in_mode(':', function()
+      H.ok(H.image(0), 'image kept in Command-line mode')
+    end)
+    -- Replace mode counts as Insert mode. Select mode has no letter in 'concealcursor':
+    -- as in Neovim, it shows the source.
+    vim.wo.concealcursor = 'nvi'
+    for _, keys in ipairs({ 'v', 'V', '<C-v>', 'R' }) do
+      H.in_mode(keys, function()
+        H.ok(H.image(0), 'image kept after ' .. keys .. ' with concealcursor nvi')
+      end)
+    end
+    H.in_mode('gh', function()
+      H.ok(not H.image(0), 'no image in Select mode with concealcursor nvi')
+    end)
+    vim.wo.concealcursor = 'nc'
     H.cursor(3)
-    H.ok(not H.find(3, function(d) return d.virt_text_win_col ~= nil end), 'display source with the cursor inside')
-    H.ok(H.image(0), 'inline image back')
+    H.ok(display(), 'display math drawn with the cursor inside, in Normal mode')
+    H.in_mode('i', function()
+      H.ok(not display(), 'display source with the cursor inside, in Insert mode')
+      H.ok(H.image(0), 'inline image drawn off the cursor line')
+    end)
+    -- An empty 'concealcursor' shows the cursor line's source in every mode.
+    vim.wo.concealcursor = ''
+    H.cursor(0)
+    H.ok(not H.image(0), 'no image on the cursor line with concealcursor empty')
   end },
 
   { 'moving the cursor reuses the images', function()

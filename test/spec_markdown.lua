@@ -65,7 +65,7 @@ return {
   { 'window options are set on attach', function()
     H.open(doc, last)
     H.eq(2, vim.wo.conceallevel, 'conceallevel')
-    H.eq('', vim.wo.concealcursor, 'concealcursor')
+    H.eq('nc', vim.wo.concealcursor, 'concealcursor')
     H.ok(vim.wo.linebreak and vim.wo.breakindent, 'linebreak and breakindent')
   end },
 
@@ -115,13 +115,19 @@ return {
     H.ok(H.find(styled, function(d) return d.hl_group == 'MdRenderLink' and d.col == 17 end), 'link text')
   end },
 
-  { 'thematic break: drawn rule, raw on the cursor line', function()
+  { 'thematic break: drawn rule, raw on the cursor line in Insert mode', function()
     H.open(doc, last)
     local row = R('---')
-    local rule = H.find(row, function(d) return d.virt_text_pos == 'overlay' end)
-    H.ok(rule and H.vtext(rule):gsub('─', '') == '', 'rule drawn')
+    local function drawn()
+      local rule = H.find(row, function(d) return d.virt_text_pos == 'overlay' end)
+      return rule and H.vtext(rule):gsub('─', '') == ''
+    end
+    H.ok(drawn(), 'rule drawn')
     H.cursor(row)
-    H.ok(not H.find(row, function(d) return d.virt_text_pos == 'overlay' end), 'raw on the cursor line')
+    H.ok(drawn(), 'drawn on the cursor line in Normal mode')
+    H.in_mode('i', function()
+      H.ok(not drawn(), 'raw on the cursor line in Insert mode')
+    end)
   end },
 
   { 'code blocks: background, language label, syntax for languages without a parser', function()

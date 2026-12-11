@@ -6,7 +6,8 @@ One plugin, no dependencies on other plugins.
 - **Markdown** gets a GitHub-like look: headings with rules, bullets by level, task boxes,
   quote bars, bordered tables, code blocks with syntax highlighting.
 - **Math** (`$...$`, `$$...$$` and fenced `math` blocks) is typeset with MathJax and drawn as images.
-- **Editing stays normal.** The line under the cursor always shows the raw source.
+- **Editing stays normal.** In Insert and Visual mode the line under the cursor shows its raw
+  source. In Normal mode it stays rendered, so a long wrapped paragraph keeps its math while you read.
 
 <p align="center">
   <img src="assets/screenshot.png" width="720" alt="A Markdown note with headings, math, lists, a quote, code and a table, rendered in Neovim">
@@ -92,7 +93,7 @@ require('mdrender').setup({
 
   win_options = {               -- set on Markdown windows
     conceallevel = 2,
-    concealcursor = '',
+    concealcursor = 'nc',       -- modes in which the cursor line stays rendered (see below)
     linebreak = true,
     breakindent = true,
     breakindentopt = 'list:-1', -- wrapped list items keep their indent
@@ -117,6 +118,26 @@ Settings can also come from a global variable, in which case no `setup()` call i
 ```vim
 let g:mdrender = #{max_width: 90, math: #{inline_size: 1.0}}
 ```
+
+### The line under the cursor
+
+Neovim's `'concealcursor'` option decides when the line under the cursor shows its source. It
+lists the modes in which the line stays rendered. The math images and the hidden markup (such as
+`**` or a link's URL) both follow it, so they always agree.
+
+| `concealcursor` | The cursor line shows its source in |
+|---|---|
+| `'nc'` (default) | Insert, Replace, Visual and Select mode |
+| `'nvc'` | Insert, Replace and Select mode |
+| `''` | Every mode |
+
+Select mode always shows the source, because Neovim gives it no letter in `'concealcursor'`.
+A window that is not the current one draws its cursor line too, as Neovim does. Tables are the
+exception: with the cursor inside, a table shows its source rows in every mode.
+
+In Normal mode the cursor moves through the hidden TeX of a formula, so `l` or `w` can seem
+to stall on the image, and `x` or `dw` there edit text you cannot see. Press `v` or `i` to see
+the source, or set `concealcursor = ''`.
 
 ### Adjusting sizes and symbols while editing
 
@@ -202,7 +223,7 @@ nvim --headless --clean -n --cmd 'set rtp+=.' /tmp/large.md -c 'luafile test/ben
   with long formulas or links can break before the window edge.
 - **Inline math is one row high.** Tall inline formulas such as fractions are shrunk.
 - **Display math keeps one row per screen row of its source**, so the text below never jumps
-  when the cursor enters the block. A formula written over many lines, or on a line long enough
+  when the block shows its source. A formula written over many lines, or on a line long enough
   to wrap, gets a tall block.
 - **The layout is made for one window.** When a buffer shows in two windows of different
   widths, wrapped and centred math is right in the current one.

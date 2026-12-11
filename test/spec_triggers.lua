@@ -35,6 +35,7 @@ end
 
 return {
   { 'CursorMoved: the line under the cursor shows its source', function()
+    H.m.config.win_options.concealcursor = '' -- the source in every mode
     local buf = H.open({ 'text', '', '---', '', 'end' }, 4)
     H.ok(H.find(2, function(d) return d.virt_text_pos == 'overlay' end), 'rule drawn')
     api.nvim_win_set_cursor(0, { 3, 0 })
@@ -42,6 +43,33 @@ return {
     wait_for(function()
       return not H.find(2, function(d) return d.virt_text_pos == 'overlay' end)
     end, 'rule source shown on the cursor line')
+  end },
+
+  { 'OptionSet: a change of concealcursor is redrawn', function()
+    H.open({ 'text', '', '---', '', 'end' }, 2)
+    H.ok(H.find(2, function(d) return d.virt_text_pos == 'overlay' end), 'rule drawn on the cursor line')
+    vim.wo.concealcursor = ''
+    -- Fired by hand: Neovim does not fire OptionSet while the test script runs.
+    api.nvim_exec_autocmds('OptionSet', { pattern = 'concealcursor' })
+    wait_for(function()
+      return not H.find(2, function(d) return d.virt_text_pos == 'overlay' end)
+    end, 'rule source shown on the cursor line')
+  end },
+
+  { 'WinLeave, WinEnter: only the current window shows the cursor line source', function()
+    H.m.config.win_options.concealcursor = ''
+    local buf = H.open({ 'text', '', '---', '', 'end' }, 2)
+    local function drawn()
+      return H.find(2, function(d) return d.virt_text_pos == 'overlay' end, buf) ~= nil
+    end
+    H.ok(not drawn(), 'source on the cursor line')
+    vim.cmd('new')
+    wait_for(drawn, 'drawn once the window is not current, as Neovim conceals it')
+    vim.cmd('wincmd p')
+    wait_for(function() return not drawn() end, 'source again in the current window')
+    -- Back to the other window: no event of this buffer fires but WinLeave.
+    vim.cmd('wincmd p')
+    wait_for(drawn, 'drawn again after leaving the window')
   end },
 
   { 'TextChanged: an edit is redrawn', function()

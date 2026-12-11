@@ -20,9 +20,11 @@ M.config = {
   -- e.g. { Strong = { fg = '#ff8800', bold = true } }.
   highlights = {},
   -- Window options set on Markdown windows. Wrapped list items keep their indent.
+  -- 'concealcursor' also decides when the cursor line keeps its math images: 'nc' draws
+  -- it in Normal and Command-line mode and shows its source in Insert and Visual mode.
   win_options = {
     conceallevel = 2,
-    concealcursor = '',
+    concealcursor = 'nc',
     linebreak = true,
     breakindent = true,
     breakindentopt = 'list:-1',
@@ -205,6 +207,21 @@ local function text_cols(win)
   return info.width - info.textoff
 end
 
+-- The row of win that shows its source (0-based), or -1, by the rule Neovim uses for
+-- concealed text: the cursor row of the current window, unless 'concealcursor' has
+-- the letter of the mode. Select mode has no letter, as in Neovim.
+local function source_row(win)
+  if win ~= api.nvim_get_current_win() then
+    return -1
+  end
+  local m = api.nvim_get_mode().mode:sub(1, 1)
+  local letter = ({ n = 'n', c = 'c', i = 'i', R = 'i', v = 'v', V = 'v', ['\22'] = 'v' })[m]
+  if letter and vim.wo[win].concealcursor:find(letter, 1, true) then
+    return -1
+  end
+  return api.nvim_win_get_cursor(win)[1] - 1
+end
+
 -- Decorate the rows in `ranges`, once the parser has parsed them. In a screen update
 -- (`in_redraw`) code that needs a scratch buffer is skipped; then it returns true, and
 -- the caller draws again after the update.
@@ -258,7 +275,10 @@ local function draw(buf, parser, ranges, in_redraw)
       return line
     end,
   })
-  local cur = api.nvim_win_get_cursor(win)[1] - 1
+  local cur = source_row(win)
+  state[buf].source_row = cur
+  -- Tables show their source whenever the cursor is inside: the drawn copy hides the rows.
+  local table_row = win == api.nvim_get_current_win() and api.nvim_win_get_cursor(win)[1] - 1 or -1
   local win_width = math.max(20, state[buf].cols)
   local width = math.min(win_width, M.config.max_width)
   local cfg = M.config.math
@@ -623,7 +643,7 @@ local function draw(buf, parser, ranges, in_redraw)
 
   local function table_block(node)
     local r1, r2 = last_row(node)
-    if cur >= r1 and cur <= r2 then
+    if table_row >= r1 and table_row <= r2 then
       return
     end
     -- The drawn table hangs off a neighbouring line; without one, leave the source.
@@ -990,7 +1010,7 @@ function M.attach(buf)
   for _, win in ipairs(vim.fn.win_findbuf(buf)) do
     set_window(win)
   end
-  api.nvim_create_autocmd({ 'TextChanged', 'TextChangedI', 'BufWinEnter', 'WinEnter' }, {
+  api.nvim_create_autocmd({ 'TextChanged', 'TextChangedI', 'BufWinEnter', 'WinEnter', 'WinLeave' }, {
     group = group, buffer = buf,
     callback = function(ev)
       if ev.event == 'BufWinEnter' then
@@ -1006,6 +1026,18 @@ function M.attach(buf)
       if state[buf] and state[buf].row ~= row then
         state[buf].row = row
         schedule(buf, 5)
+      end
+    end,
+  })
+  -- Entering Insert or Visual mode can show the cursor line's source, and leaving it
+  -- draws it again. Neovim reveals the concealed text in the same screen update, so the
+  -- images go now, not after a timer: otherwise they cover the source for a moment.
+  api.nvim_create_autocmd('ModeChanged', {
+    group = group, buffer = buf,
+    callback = function()
+      local st = state[buf]
+      if st and source_row(api.nvim_get_current_win()) ~= st.source_row then
+        render(buf, true)
       end
     end,
   })
@@ -1211,11 +1243,11 @@ function M.setup(opts)
       end
     end,
   })
-  -- Options that change where lines wrap. (A change of the text width is seen by the
-  -- decoration provider above.)
+  -- Options that change where lines wrap (a change of the text width is seen by the
+  -- decoration provider above), and 'concealcursor'.
   api.nvim_create_autocmd('OptionSet', {
     group = group,
-    pattern = { 'wrap', 'linebreak', 'breakindent', 'breakindentopt', 'showbreak', 'cpoptions' },
+    pattern = { 'wrap', 'linebreak', 'breakindent', 'breakindentopt', 'showbreak', 'cpoptions', 'concealcursor' },
     callback = function()
       render_all()
     end,
